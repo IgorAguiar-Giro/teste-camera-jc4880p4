@@ -1,0 +1,57 @@
+name: Compilar
+
+on:
+  push:
+    paths: ["teste_camera/**", ".github/workflows/compilar.yml"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        nucleo: ["3.3.13", "4.0.0"]
+        chip:
+          - { variante: prev3, nome: chip-antes-da-v3 }
+          - { variante: postv3, nome: chip-v3-ou-mais-novo }
+    name: Arduino ${{ matrix.nucleo }}, ${{ matrix.chip.nome }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - name: Instalar o núcleo ESP32
+        env:
+          ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install "esp32:esp32@${{ matrix.nucleo }}"
+
+      - name: Compilar
+        env:
+          FQBN: esp32:esp32:esp32p4:ChipVariant=${{ matrix.chip.variante }},PSRAM=enabled,USBMode=hwcdc,CDCOnBoot=cdc,FlashSize=16M,FlashMode=dio,PartitionScheme=app3M_fat9M_16MB
+        run: arduino-cli compile --fqbn "$FQBN" --warnings all --output-dir saida teste_camera
+
+      - name: Juntar em um arquivo só
+        run: |
+          pip install --quiet "esptool>=5,<6"
+          boot_app0=$(find ~/.arduino15/packages/esp32/hardware -name boot_app0.bin | head -n 1)
+          mkdir -p firmware
+          esptool --chip esp32p4 merge-bin -o "firmware/teste-camera-${{ matrix.chip.nome }}.bin" \
+            0x2000 saida/teste_camera.ino.bootloader.bin \
+            0x8000 saida/teste_camera.ino.partitions.bin \
+            0xe000 "$boot_app0" \
+            0x10000 saida/teste_camera.ino.bin
+          esptool image-info saida/teste_camera.ino.bin
+          ls -l firmware && sha256sum firmware/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.nucleo }}-${{ matrix.chip.nome }}
+          path: firmware/
