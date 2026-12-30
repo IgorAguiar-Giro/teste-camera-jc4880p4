@@ -30,6 +30,12 @@ static const uint8_t  CONTRASTE_MINIMO         = 6;
 static bool g_tela_ok = false;
 static bool g_i2c_ok  = false;
 
+// Fica antes da primeira funcao porque a IDE poe os prototipos nesse ponto.
+struct Linha {
+  uint16_t cor;
+  const char *texto;
+};
+
 // ------------------------------------------------------------------ relatorio
 
 // Escreve nas duas portas: a USB nativa e a UART0. Assim qualquer uma das
@@ -45,11 +51,6 @@ static void relatar(const char *formato, ...) {
   Serial0.println(texto);
 #endif
 }
-
-struct Linha {
-  uint16_t cor;
-  const char *texto;
-};
 
 // Tela inteira com um titulo e linhas de orientacao (ate 29 letras cada).
 static void tela_aviso(uint16_t cor, const char *titulo, const Linha *linhas, size_t n) {
